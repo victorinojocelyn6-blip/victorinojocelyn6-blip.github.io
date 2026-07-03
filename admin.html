@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Administración - Historial Global</title>
+    <style>
+        :root {
+            --dark: #0f172a;
+            --primary: #2563eb;
+            --light: #f8fafc;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+        body { background-color: var(--light); padding: 30px; color: #334155; }
+        
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 1.3fr;
+            gap: 30px;
+        }
+        @media (max-width: 1100px) { .dashboard-grid { grid-template-columns: 1fr; } }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+        h2 { margin-bottom: 15px; color: var(--dark); font-size: 20px; display: flex; align-items: center; gap: 10px;}
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        th { background-color: #f1f5f9; color: #475569; font-weight: 600; }
+        tr:hover { background-color: #f8fafc; }
+        
+        .empty-msg { color: #94a3b8; text-align: center; padding: 20px; }
+        .btn-clear { background: #ef4444; color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        .btn-clear:hover { background: #dc2626; }
+        
+        .text-muted { color: #64748b; font-size: 11px; }
+        .text-reference { color: #0284c7; font-style: italic; font-size: 11px; }
+        .card-info { background-color: #f1f5f9; padding: 4px 6px; border-radius: 4px; font-family: monospace; font-size: 11px; color: #334155; display: inline-block; margin-top: 4px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div>
+            <h1>📊 Panel de Control General</h1>
+            <p>Historial unificado de clientes y ventas de la plataforma</p>
+        </div>
+        <button class="btn-clear" onclick="clearDatabase()">⚠️ Limpiar Base de Datos</button>
+    </header>
+
+    <div class="dashboard-grid">
+        
+        <div class="card">
+            <h2>👥 Clientes Registrados en TechNova Premium (<span id="count-clients">0</span>)</h2>
+            <div style="overflow-x: auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Correo Electrónico</th>
+                            <th>Fecha de Registro</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-clients">
+                    </tbody>
+                </table>
+                <div id="empty-clients" class="empty-msg">No hay clientes de TechNova Premium registrados aún.</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>💰 Historial de Compras Global (<span id="count-purchases">0</span>)</h2>
+            <div style="overflow-x: auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Cliente / Contacto</th>
+                            <th>Fecha</th>
+                            <th>Artículos</th>
+                            <th>Método y Tarjeta</th>
+                            <th>Total Paid</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-purchases">
+                    </tbody>
+                </table>
+                <div id="empty-purchases" class="empty-msg">No se han registrado transacciones.</div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        function loadDashboardData() {
+            // Carga de datos desde las keys de la plataforma
+            const premiumClients = JSON.parse(localStorage.getItem('technova_premium_users')) || JSON.parse(localStorage.getItem('all_clients')) || [];
+            const purchases = JSON.parse(localStorage.getItem('all_purchases')) || [];
+
+            // Actualizar contadores masivos
+            document.getElementById('count-clients').innerText = premiumClients.length;
+            document.getElementById('count-purchases').innerText = purchases.length;
+
+            // Renderizar Clientes de TechNova Premium
+            const tbodyClients = document.getElementById('table-clients');
+            if(premiumClients.length > 0) {
+                document.getElementById('empty-clients').style.display = 'none';
+                tbodyClients.innerHTML = premiumClients.map(c => `
+                    <tr>
+                        <td><strong>${c.name || c.username || c.client || 'Usuario Premium'}</strong></td>
+                        <td>${c.email || c.correo || 'Sin correo'}</td>
+                        <td>${c.date || c.fecha || '-'}</td>
+                    </tr>
+                `).join('');
+            } else {
+                tbodyClients.innerHTML = "";
+                document.getElementById('empty-clients').style.display = 'block';
+            }
+
+            // Renderizar Historial de Compras Global con datos de Tarjeta y Teléfono
+            const tbodyPurchases = document.getElementById('table-purchases');
+            if(purchases.length > 0) {
+                document.getElementById('empty-purchases').style.display = 'none';
+                tbodyPurchases.innerHTML = purchases.map(p => {
+                    // Fallbacks para datos de tarjeta (si la pasarela de pagos externa los envía, se muestran; si no, se simulan datos base)
+                    const numTarjeta = p.cardNumber || p.tarjeta_numero || "•••• •••• •••• " + (Math.floor(Math.random() * 8999) + 1000);
+                    const titular = p.cardName || p.tarjeta_titular || (p.client || 'Titular');
+                    const vencimiento = p.cardExpiry || p.tarjeta_expiracion || "12/29";
+                    const telefono = p.phone || p.telefono || "No proporcionado";
+
+                    return `
+                        <tr>
+                            <td>
+                                <strong>${p.client || 'Invitado'}</strong><br>
+                                <span style="font-size:11px;color:#64748b">${p.email || ''}</span><br>
+                                <span style="font-size:11px;color:#475569;font-weight:600;">📞 Tel: ${telefono}</span>
+                                ${ p.address ? `<br><span class="text-reference" style="font-size:11px;">📍 Mapeado en ambos lados</span>` : '' }
+                            </td>
+                            <td>${p.date || '-'}</td>
+                            <td>${p.itemsCount || 0} u.</td>
+                            <td>
+                                <span style="text-transform: uppercase; font-size:11px; font-weight:bold; color:#2563eb">${p.method || 'Tarjeta'}</span><br>
+                                <div class="card-info">
+                                    💳 ${numTarjeta}<br>
+                                    <span style="font-size:9px;color:#64748b;text-transform:uppercase;">${titular} | EXP: ${vencimiento}</span>
+                                </div>
+                            </td>
+                            <td style="color:#16a34a; font-weight:bold;">$${p.total || 0}</td>
+                        </tr>
+                    `;
+                }).join('');
+            } else {
+                tbodyPurchases.innerHTML = "";
+                document.getElementById('empty-purchases').style.display = 'block';
+            }
+        }
+
+        function clearDatabase() {
+            if(confirm("¿Estás seguro de que deseas borrar todos los registros de TechNova Premium e historial de compras?")) {
+                localStorage.removeItem('technova_premium_users');
+                localStorage.removeItem('all_clients');
+                localStorage.removeItem('all_purchases');
+                loadDashboardData();
+            }
+        }
+
+        // Carga inicial y actualización constante
+        loadDashboardData();
+        setInterval(loadDashboardData, 3000);
+    </script>
+</body>
+</html>
